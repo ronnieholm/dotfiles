@@ -425,8 +425,8 @@
    (text-mode . flyspell-mode)
    (markdown-mode . flyspell-mode)))
 
-(use-package flycheck
-  :hook (after-init . global-flycheck-mode))
+;(use-package flycheck
+;  :hook (after-init . global-flycheck-mode))
 
 (use-package erc
   :custom
@@ -441,3 +441,5 @@
    (clojurec-mode . lsp)))
 
 (use-package cider)
+
+(use-package macrostep)
