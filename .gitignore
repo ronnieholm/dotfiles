@@ -1,8 +1,10 @@
-/emacs/.dap-breakpoints
 /emacs/tramp
 /emacs/elpa
 /emacs/eln-cache
 /emacs/games
+/emacs/ielm-history.eld
+/emacs/places.eld
+/emacs/projects.eld
 custom.el
 history
 .mc-lists.el

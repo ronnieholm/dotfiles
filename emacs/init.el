@@ -14,7 +14,7 @@
       ring-bell-function 'ignore
       backup-inhibited t
       delete-by-moving-to-trash t
-      gc-cons-threshold (* 50 1024 1024) ; in bytes. Default is 800 KB
+      gc-cons-threshold (* 512 1024 1024)
       compilation-ask-about-save nil ; save all modified buffer without asking
       compile-command "dotnet build"
       ediff-split-window-function #'split-window-horizontally
@@ -25,12 +25,17 @@
       warning-minimum-level :error
       use-short-answers t
       initial-scratch-message nil
+      native-comp-async-report-warnings-level 'warning
       custom-file (locate-user-emacs-file "custom.el"))
 
-(load custom-file 'noerror)
+(defvar startup--file-name-handler-alist file-name-handler-alist)
 
-(defun rh/select-window (window)
-  (select-window window))
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setq gc-cons-threshold (* 128 1024 1024)
+                  file-name-handler-alist startup--file-name-handler-alist)))
+
+(load custom-file 'noerror)
 
 ;; https://protesilaos.com/codelog/2024-02-08-emacs-window-rules-display-buffer-alist
 (setq display-buffer-alist
@@ -38,7 +43,7 @@
          (display-buffer-reuse-mode-window
           display-buffer-below-selected)
          (dedicated . t)
-         (body-function . rh/select-window))))
+         (body-function . (lambda (window) (select-window window))))))
 
 (setq-default fill-column 80
               indent-tabs-mode nil ; spaces over tabs
@@ -53,18 +58,15 @@
   (menu-bar-mode -1))
 
 ;; line numbering
-(global-display-line-numbers-mode)
-(setq display-line-numbers-type 'absolute)
-(dolist (mode '(term-mode-hook
-                shell-mode-hook
-                eshell-mode-hook))
-  (add-hook mode (lambda () (display-line-numbers-mode 0))))
+(add-hook 'prog-mode-hook #'display-line-numbers-mode)
+(add-hook 'text-mode-hook #'display-line-numbers-mode)
 
 ;; change font
 (defun rh/get-default-font ()
-  (cond
-   ((eq system-type 'windows-nt) "Consolas-10")
-   ((eq system-type 'gnu/linux) "DejaVu Sans Mono-10")))
+  (pcase system-type
+    ('windows-nt "Consolas-10")
+    ('gnu/linux  "DejaVu Sans Mono-10")
+    (_           "Monospace-10")))
 
 (setq default-frame-alist
       `((font . ,(rh/get-default-font))
@@ -72,8 +74,10 @@
         (height . 60)))
 
 (defun rh/delete-trailing-blank-lines ()
-  "Remove blank lines at end of buffer, leaving one newline at EOF."
-  (when (and (buffer-file-name) (not (string= (buffer-name) "*scratch*")))
+  "Remove excess blank lines at the end of the buffer, leaving a single newline."
+  (when (and buffer-file-name
+             (not (eq major-mode 'special-mode))
+             (not (string= (buffer-name) "*scratch*")))
     (save-excursion
       (goto-char (point-max))
       (skip-chars-backward " \t\n")
@@ -84,56 +88,73 @@
 (add-hook 'before-save-hook #'delete-trailing-whitespace)
 (add-hook 'before-save-hook #'rh/delete-trailing-blank-lines)
 
-(global-font-lock-mode t)
-(blink-cursor-mode 0)
+(blink-cursor-mode -1)
 (column-number-mode t)
 (size-indication-mode t)
 
-(global-set-key (kbd "<f12>") (lambda() (interactive) (find-file user-init-file)))
-(global-set-key (kbd "C-x 2") (lambda() (interactive) (select-window (split-window-below))))
-(global-set-key (kbd "C-x 3") (lambda() (interactive) (select-window (split-window-right))))
-(global-set-key (kbd "C-c <left>") #'windmove-left)
-(global-set-key (kbd "C-c <right>") #'windmove-right)
-(global-set-key (kbd "C-c <up>") #'windmove-up)
-(global-set-key (kbd "C-c <down>") #'windmove-down)
-(global-set-key (kbd "C-,") #'duplicate-line)
-(global-set-key (kbd "<f5>") #'compile)
-(global-set-key (kbd "<f6>") #'recompile)
-(global-set-key (kbd "<f7>") #'previous-error)
-(global-set-key (kbd "<f8>") #'next-error)
+(defun rh/open-init-file ()
+  "Open the user's Emacs initialization file."
+  (interactive)
+  (find-file user-init-file))
+
+(defun rh/split-window-below-and-select ()
+  "Split window horizontally below and select the new window."
+  (interactive)
+  (select-window (split-window-below)))
+
+(defun rh/split-window-right-and-select ()
+  "Split window vertically to the right and select the new window."
+  (interactive)
+  (select-window (split-window-right)))
+
+(keymap-global-set "<f12>" #'rh/open-init-file)
+(keymap-global-set "C-x 2" #'rh/split-window-below-and-select)
+(keymap-global-set "C-x 3" #'rh/split-window-right-and-select)
+(keymap-global-set "C-c <left>"  #'windmove-left)
+(keymap-global-set "C-c <right>" #'windmove-right)
+(keymap-global-set "C-c <up>"    #'windmove-up)
+(keymap-global-set "C-c <down>"  #'windmove-down)
+(keymap-global-set "C-,"   #'duplicate-line)
+(keymap-global-set "<f5>"  #'compile)
+(keymap-global-set "<f6>"  #'recompile)
+(keymap-global-set "<f7>"  #'previous-error)
+(keymap-global-set "<f8>"  #'next-error)
 
 ;; add paths recursively
-(let ((default-directory "~/.emacs.d/site-lisp/"))
-  (progn
-    (add-to-list 'load-path default-directory)
-    (normal-top-level-add-to-load-path '("."))
-    (normal-top-level-add-subdirs-to-load-path)))
+(let ((site-lisp (expand-file-name "~/.emacs.d/site-lisp/")))
+  (when (file-directory-p site-lisp)
+    (add-to-list 'load-path site-lisp)
+    (let ((default-directory site-lisp))
+      (normal-top-level-add-subdirs-to-load-path))))
 
 (use-package dired
-  :config
-  (setq delete-by-moving-to-trash t
-        dired-listing-switches "-alh"
-        dired-guess-shell-alist-user
-        '(("\\.mkv\\'" "mpv")
-          (".*" "xdg-open"))
-        dired-dwim-target t
-        dired-auto-revert-buffer t)
-  (setf dired-kill-when-opening-new-dired-buffer t)
+  :ensure nil
+  :custom
+  (delete-by-moving-to-trash t)
+  (dired-listing-switches "-Alh")
+  (dired-dwim-target t)
+  (dired-guess-shell-alist-user '(("\\.mkv\\'" "mpv") (".*" "xdg-open")))
+  (dired-auto-revert-buffer t)
+  (dired-kill-when-opening-new-dired-buffer t)
   :hook (dired-mode . dired-hide-details-mode))
 
 (require 'package)
+
 (add-to-list 'package-archives
              '("melpa" . "https://melpa.org/packages/") t)
-(package-initialize)
 
-(unless (package-installed-p 'use-package)
-  (package-refresh-contents)
-  (package-install 'use-package))
+(eval-when-compile
+  (require 'use-package))
+
+(let ((melpa-cache (expand-file-name "archives/melpa/archive-contents" package-user-dir)))
+  (unless (file-exists-p melpa-cache)
+    (package-refresh-contents)))
 
 (setq use-package-always-ensure t)
 
 (use-package minions
-  :config (minions-mode t))
+  :config
+  (minions-mode))
 
 (use-package try)
 (use-package helpful)
@@ -144,25 +165,30 @@
   :bind ("C-x o" . ace-window))
 
 (use-package which-key
-  :config (which-key-mode))
+  :config (which-key-mode 1))
 
 (use-package vertico
-  :config (vertico-mode)
-  :custom (vertico-cycle t))
+  :custom (vertico-cycle t)
+  :config (vertico-mode 1))
 
 (use-package savehist
-  :config (savehist-mode))
+  :ensure nil
+  :init (savehist-mode 1))
+
+(use-package saveplace
+  :ensure nil
+  :init (save-place-mode 1))
 
 (use-package marginalia
   :after vertico
-  :config (marginalia-mode)
   :custom
-  (marginalia-annotators '(marginalia-annontations-heavy
-                           marginalia-annotations-light
-                           nil)))
+  (marginalia-annotators '(marginalia-annotators-heavy
+                           marginalia-annotators-light
+                           nil))
+  :config (marginalia-mode 1))
 
 (use-package editorconfig
-  :config (editorconfig-mode t))
+  :config (editorconfig-mode 1))
 
 (use-package consult
   :bind
@@ -218,9 +244,13 @@
    :map minibuffer-local-map
    ("M-s" . consult-history)                 ;; orig. next-matching-history-element
    ("M-r" . consult-history))                ;; orig. previous-matching-history-element
-  ;; Enable automatic preview at point in the *Completions* buffer. This is
-  ;; relevant when you use the default completion UI.
   :hook (completion-list-mode . consult-preview-at-point-mode)
+  :custom
+  (consult-narrow-key "<")
+  (register-preview-delay 0.5)
+  (register-preview-function #'consult-register-format)
+  (xref-show-xrefs-function #'consult-xref)
+  (xref-show-definitions-function #'consult-xref)
   :config
   ;; preview-key on a per-command basis using the `consult-customize' macro.
   (consult-customize
@@ -230,16 +260,9 @@
    consult--source-bookmark consult--source-file-register
    consult--source-recent-file consult--source-project-recent-file
    :preview-key '(:debounce 0.4 any))
-  ;; Optionally configure the narrowing key.
-  ;; Both < and C-+ work reasonably well.
-  (setq consult-narrow-key "<"
-        register-preview-delay 0.5
-        register-preview-function #'consult-register-format)
+
   ;; This adds thin lines, sorting and hides the mode line of the window.
-  (advice-add #'register-preview :override #'consult-register-window)
-  ;; Use Consult to select xref locations with preview
-  (setq xref-show-xrefs-function #'consult-xref
-        xref-show-definitions-function #'consult-xref))
+  (advice-add #'register-preview :override #'consult-register-window))
 
 (use-package orderless
   :custom
@@ -252,72 +275,84 @@
   :commands (markdown-mode gfm-mode)
   :mode (("\\.md\\'" . gfm-mode)
          ("\\.markdown\\'" . markdown-mode))
-  :init
-  (setq markdown-command
-        (concat "pandoc"
-                " --from=markdown --to=html"
-                " --standalone --mathjax --highlight-style=pygments")))
+  :custom
+  (markdown-command
+   (concat "pandoc"
+           " --from=markdown --to=html"
+           " --standalone --mathjax --highlight-style=pygments")))
 
 (use-package markdown-toc)
 
 (use-package magit
-  :config
-  (setq magit-push-always-verify nil
-        git-commit-summary-max-length 50))
+  :custom
+  (git-commit-summary-max-length 50)
+  (git-commit-style-convention-checks '(non-empty-second-line overlong-summary-line)))
 
-;; avoid typing y to quit ediff session
-(defun disable-y-or-n-p (orig-fun &rest args)
-  (cl-letf (((symbol-function #'y-or-n-p) (lambda (prompt) t)))
+;; Avoid typing 'y' to quit an Ediff session
+(defun rh/disable-y-or-n-for-ediff (orig-fun &rest args)
+  "Advice to temporarily force `y-or-n-p' to return t when quitting Ediff."
+  (cl-letf (((symbol-function #'y-or-n-p) (lambda (_prompt) t)))
     (apply orig-fun args)))
 
-(advice-add #'ediff-quit :around #'disable-y-or-n-p)
+(advice-add #'ediff-quit :around #'rh/disable-y-or-n-for-ediff)
 
-(use-package git-gutter)
+(use-package git-gutter
+  :config
+  (global-git-gutter-mode 1))
 
 (use-package company
-  :config
-  (setq company-idle-delay 1
-        company-minimum-prefix-length 1))
-
-(global-company-mode)
+  :custom (company-minimum-prefix-length 1)
+  :config (global-company-mode 1))
 
 (use-package projectile
   :init
   (when (file-directory-p "~/git")
     (setq projectile-project-search-path '("~/git")))
+  :custom
+  (projectile-enable-caching t)
+  (projectile-indexing-method 'alien)
+  (projectile-globally-ignored-file-suffixes '("#" "~" ".swp" ".o" ".so" ".exe" ".dll" ".elc" ".pyc" ".jar"))
+  (projectile-globally-ignored-directories '(".git" "node_modules" "__pycache__" ".vs"))
+  (projectile-globally-ignored-files '("TAGS" "tags" ".DS_Store"))
+  (projectile-switch-project-action #'projectile-dired)
   :config
-  (projectile-mode)
-  (setq projectile-enable-caching t
-        projectile-indexing-method 'alien
-        projectile-globally-ignored-file-suffixes '("#" "~" ".swp" ".o" ".so" ".exe" ".dll" ".elc" ".pyc" ".jar")
-        projectile-globally-ignored-directories '(".git" "node_modules" "__pycache__" ".vs")
-        projectile-globally-ignored-files '("TAGS" "tags" ".DS_Store")
-        projectile-switch-project-action #'projectile-dired)
+  (projectile-mode 1)
   :bind-keymap ("C-c C-p" . projectile-command-map))
 
 (use-package neotree
-  :config (setq neo-window-fixed-size nil)
   :bind (("<f2>" . neotree-toggle)))
 
+(use-package sly
+  :custom
+  (inferior-lisp-program "~/Downloads/software/sbcl-2.6.11-x86-64-linux/run-sbcl.sh")
+  (sly-net-coding-system 'utf-8-unix))
+
 (use-package go-mode
-  :hook (go-mode . (lambda()
-                     (electric-pair-mode 1)
-                     (add-hook 'before-save-hook #'lsp-format-buffer t t)
-                     (add-hook 'before-save-hook #'lsp-organize-imports t t))))
+  :hook
+  (go-mode . electric-pair-local-mode)
+  :config
+  (add-hook 'go-mode-hook
+            (lambda ()
+              (add-hook 'before-save-hook #'lsp-format-buffer nil t)
+              (add-hook 'before-save-hook #'lsp-organize-imports nil t))))
 
 (use-package fsharp-mode
-  :hook (fsharp-mode . (lambda ()
-                         (electric-pair-mode 1)
-                         (add-hook 'before-save-hook #'lsp-format-buffer nil t))))
+  :hook
+  (fsharp-mode . electric-pair-local-mode)
+  :config
+  (add-hook 'fsharp-mode-hook
+            (lambda ()
+              (add-hook 'before-save-hook #'lsp-format-buffer nil t))))
 
 (use-package csharp-mode)
 
 (use-package lsp-mode
   :init
-  (setq lsp-keymap-prefix "C-c l"
-        ;; https://emacs-lsp.github.io/lsp-mode/tutorials/how-to-turn-off
-        lsp-lens-enable nil
-        lsp-ui-sideline-enable t)
+  (setq lsp-keymap-prefix "C-c l")
+  :custom
+  ;; https://emacs-lsp.github.io/lsp-mode/tutorials/how-to-turn-off
+  (lsp-lens-enable nil)
+  (lsp-ui-sideline-enable t)
   :hook
   ((csharp-mode . lsp)
    (fsharp-mode . lsp)
@@ -331,83 +366,79 @@
 (use-package lsp-treemacs
   :commands lsp-treemacs-errors-list)
 
-;; https://www.youtube.com/watch?v=0bilcQVSlbM and https://emacs-lsp.github.io/dap-mode/page/configuration
-(use-package dap-mode
-  :after lsp-mode
-  :init
-  (setq dap-netcore-download-url "https://github.com/Samsung/netcoredbg/releases/download/3.1.2-1054/netcoredbg-linux-amd64.tar.gz")
-  :config
-  (dap-mode 1)
-  (dap-ui-mode 1)
-  (dap-tooltip-mode 1)
-  (require 'dap-netcore))
-
 (use-package paredit)
 
 (use-package eldoc
-  :hook emacs-lisp-mode)
+  :ensure nil
+  :hook (emacs-lisp-mode . eldoc-mode))
 
 ;; https://github.com/magnars/multiple-cursors.el
 (use-package multiple-cursors
   :bind
-  ("C-S-c C-S-c" . mc/edit-lines)
-  ("S-M-<down>" . mc/mark-next-like-this)
-  ("S-M-<up>" . mc/mark-previous-like-this)
-  ("C-c C-<" . mc/mark-all-like-this)
-  ("C-\"" . mc/skip-to-next-like-this)
-  ("C-:" . mc/skip-to-previous-like-this)
-  ("S-M-<mouse-1>" . mc/add-cursor-on-click))
+  (("C-S-c C-S-c" . mc/edit-lines)
+   ("S-M-<down>" . mc/mark-next-like-this)
+   ("S-M-<up>" . mc/mark-previous-like-this)
+   ("C-c C-<" . mc/mark-all-like-this)
+   ("C-\"" . mc/skip-to-next-like-this)
+   ("C-:" . mc/skip-to-previous-like-this)
+   ("S-M-<mouse-1>" . mc/add-cursor-on-click)))
 
 ;; https://github.com/magnars/expand-region.el
 (use-package expand-region
   :bind
-  ("C-=" . er/expand-region)
-  ("C--" . er/contract-region))
+  (("C-=" . er/expand-region)
+   ("C--" . er/contract-region)))
 
 ;; https://github.com/emacsfodder/move-text
 (use-package move-text
   :bind
-  ("<M-up>" . move-text-up)
-  ("<M-down>" . move-text-down))
+  (("<M-up>" . move-text-up)
+   ("<M-down>" . move-text-down)))
 
 ;; https://github.com/abo-abo/avy
 (use-package avy
   :bind
-  ("C-;" . avy-goto-char)
-  ("C-:" . avy-goto-char-2))
+  (("C-;" . avy-goto-char)
+   ("C-:" . avy-goto-char-2)))
 
 (use-package git-gutter
   :config
   (global-git-gutter-mode 1))
 
 (use-package rainbow-delimiters
-  :hook prog-mode)
+  :hook (prog-mode . rainbow-delimiters-mode))
 
-(load-theme 'modus-vivendi-tinted)
+;; Load the built-in Modus Vivendi Tinted theme cleanly without prompts
+(load-theme 'modus-vivendi-tinted t)
 
 (use-package ispell
-  :config
-  (setq ispell-dictionary "en_US"
-        ispell-highlight-face '(flyspell-incorrect)
-        ispell-silently-savep t))
+  :ensure nil
+  :custom
+  (ispell-dictionary "en_US")
+  (ispell-silently-savep t))
 
 (use-package flyspell
-  :hook (message-mode git-commit-setup text-mode markdown-mode))
+  :ensure nil
+  :hook
+  ((message-mode . flyspell-mode)
+   (git-commit-setup . flyspell-mode)
+   (text-mode . flyspell-mode)
+   (markdown-mode . flyspell-mode)))
+
+(use-package flycheck
+  :config
+  (global-flycheck-mode 1))
 
 (use-package erc
-  :config
-  (setq erc-track-exclude-types '("JOIN" "NICK" "PART" "QUIT" "MODE"
-                                  "324" "329" "332" "333" "353" "477")
-        erc-hide-list '("JOIN" "NICK" "PART" "QUIT")))
+  :custom
+  (erc-track-exclude-types '("JOIN" "NICK" "PART" "QUIT" "MODE"
+                             "324" "329" "332" "333" "353" "477"))
+  (erc-hide-list '("JOIN" "NICK" "PART" "QUIT")))
 
-;; Clojure
-(use-package clojure-mode)
-(use-package lsp-mode)
+(use-package clojure-mode
+  :hook
+  ((clojure-mode . lsp)
+   (clojurescript-mode . lsp)
+   (clojurec-mode . lsp)))
+
 (use-package cider)
-(use-package lsp-treemacs)
-(use-package flycheck)
-(use-package company)
-
-(add-hook 'clojure-mode-hook 'lsp)
-(add-hook 'clojurescript-mode-hook 'lsp)
-(add-hook 'clojurec-mode-hook 'lsp)
