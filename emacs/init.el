@@ -426,8 +426,7 @@
    (markdown-mode . flyspell-mode)))
 
 (use-package flycheck
-  :config
-  (global-flycheck-mode 1))
+  :hook (after-init . global-flycheck-mode))
 
 (use-package erc
   :custom
