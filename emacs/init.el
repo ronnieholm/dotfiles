@@ -156,18 +156,24 @@
 (setq use-package-always-ensure t)
 
 (use-package minions
+  :ensure t
   :config
   (minions-mode))
 
-(use-package try)
-(use-package helpful)
+(use-package try
+  :ensure t)
+
+(use-package helpful
+  :ensure t)
 
 ;; Sacha Chua: Emacs microhabit - Switching windows
 ;; https://www.youtube.com/watch?v=nKCKuRuvAOw
 (use-package ace-window
+  :ensure t
   :bind ("C-x o" . ace-window))
 
 (use-package which-key
+  :ensure nil
   :config (which-key-mode 1))
 
 (use-package vertico
@@ -183,6 +189,7 @@
   :init (save-place-mode 1))
 
 (use-package marginalia
+  :ensure t
   :after vertico
   :custom
   (marginalia-annotators '(marginalia-annotators-heavy
@@ -191,9 +198,11 @@
   :config (marginalia-mode 1))
 
 (use-package editorconfig
+  :ensure nil
   :config (editorconfig-mode 1))
 
 (use-package consult
+  :ensure t
   :bind
   (;; C-c bindings in `mode-specific-map'
    ("C-c M-x" . consult-mode-command)
@@ -268,6 +277,7 @@
   (advice-add #'register-preview :override #'consult-register-window))
 
 (use-package orderless
+  :ensure t
   :custom
   (completion-styles '(orderless basic))
   (completion-category-overrides
@@ -275,6 +285,7 @@
 
 ;; https://leanpub.com/markdown-mode/read
 (use-package markdown-mode
+  :ensure t
   :commands (markdown-mode gfm-mode)
   :mode (("\\.md\\'" . gfm-mode)
          ("\\.markdown\\'" . markdown-mode))
@@ -284,9 +295,11 @@
            " --from=markdown --to=html"
            " --standalone --mathjax --highlight-style=pygments")))
 
-(use-package markdown-toc)
+(use-package markdown-toc
+  :ensure t)
 
 (use-package magit
+  :ensure nil
   :custom
   (git-commit-summary-max-length 50)
   (git-commit-style-convention-checks '(non-empty-second-line overlong-summary-line)))
@@ -300,14 +313,17 @@
 (advice-add #'ediff-quit :around #'rh/disable-y-or-n-for-ediff)
 
 (use-package git-gutter
+  :ensure t
   :config
   (global-git-gutter-mode 1))
 
 (use-package company
-  :custom (company-minimum-prefix-length 1)
+  :ensure t
+  :custom (company-minimum-prefix-length 3)
   :config (global-company-mode 1))
 
 (use-package projectile
+  :ensure t
   :init
   (when (file-directory-p "~/git")
     (setq projectile-project-search-path '("~/git")))
@@ -323,53 +339,46 @@
   :bind-keymap ("C-c C-p" . projectile-command-map))
 
 (use-package neotree
+  :ensure t
   :bind (("<f2>" . neotree-toggle)))
 
 (use-package sly
+  :ensure t
   :custom
   (inferior-lisp-program "~/Downloads/software/sbcl-2.6.11-x86-64-linux/run-sbcl.sh")
   (sly-net-coding-system 'utf-8-unix))
 
 (use-package go-mode
+  :ensure t
   :hook
-  (go-mode . electric-pair-local-mode)
+  ((go-mode . electric-pair-local-mode)
+   (go-mode . eglot-ensure))
   :config
   (add-hook 'go-mode-hook
             (lambda ()
-              (add-hook 'before-save-hook #'lsp-format-buffer nil t)
-              (add-hook 'before-save-hook #'lsp-organize-imports nil t))))
+              (add-hook 'before-save-hook #'eglot-format-buffer nil t)
+              (add-hook 'before-save-hook (lambda ()
+                                            (call-interactively #'eglot-code-action-organize-imports))
+                        nil t))))
 
 (use-package fsharp-mode
+  :ensure t
   :hook
-  (fsharp-mode . electric-pair-local-mode)
+  ((fsharp-mode . electric-pair-local-mode)
+   (fsharp-mode . eglot-ensure))
   :config
   (add-hook 'fsharp-mode-hook
             (lambda ()
-              (add-hook 'before-save-hook #'lsp-format-buffer nil t))))
+              (add-hook 'before-save-hook #'eglot-format-buffer nil t))))
 
-(use-package csharp-mode)
-
-(use-package lsp-mode
-  :init
-  (setq lsp-keymap-prefix "C-c l")
-  :custom
-  ;; https://emacs-lsp.github.io/lsp-mode/tutorials/how-to-turn-off
-  (lsp-lens-enable nil)
-  (lsp-ui-sideline-enable t)
+(use-package csharp-mode
+  :ensure t
   :hook
-  ((csharp-mode . lsp)
-   (fsharp-mode . lsp)
-   (go-mode . lsp)
-   (lsp-mode . lsp-enable-which-key-integration))
-  :commands lsp)
+  ((csharp-mode . electric-pair-local-mode)
+   (csharp-mode . eglot-ensure)))
 
-(use-package lsp-ui
-  :commands lsp-ui-mode)
-
-(use-package lsp-treemacs
-  :commands lsp-treemacs-errors-list)
-
-(use-package paredit)
+(use-package paredit
+  :ensure t)
 
 (use-package eldoc
   :ensure nil
@@ -377,6 +386,7 @@
 
 ;; https://github.com/magnars/multiple-cursors.el
 (use-package multiple-cursors
+  :ensure t
   :bind
   (("C-S-c C-S-c" . mc/edit-lines)
    ("S-M-<down>" . mc/mark-next-like-this)
@@ -388,23 +398,27 @@
 
 ;; https://github.com/magnars/expand-region.el
 (use-package expand-region
+  :ensure t
   :bind
   (("C-=" . er/expand-region)
    ("C--" . er/contract-region)))
 
 ;; https://github.com/emacsfodder/move-text
 (use-package move-text
+  :ensure t
   :bind
   (("<M-up>" . move-text-up)
    ("<M-down>" . move-text-down)))
 
 ;; https://github.com/abo-abo/avy
 (use-package avy
+  :ensure t
   :bind
   (("C-;" . avy-goto-char)
    ("C-:" . avy-goto-char-2)))
 
 (use-package git-gutter
+  :ensure t
   :config
   (global-git-gutter-mode 1))
 
@@ -429,10 +443,6 @@
    (text-mode . flyspell-mode)
    (markdown-mode . flyspell-mode)))
 
-;; (use-package flycheck
-;;   :ensure nil
-;;   :hook (after-init . global-flycheck-mode))
-
 (use-package erc
   :ensure nil
   :custom
@@ -443,9 +453,13 @@
 (use-package clojure-mode
   :ensure t
   :hook
-  ((clojure-mode . lsp)
-   (clojurescript-mode . lsp)
-   (clojurec-mode . lsp)))
+  ((clojure-mode . eglot-ensure)
+   (clojurescript-mode . eglot-ensure)
+   (clojurec-mode . eglot-ensure))
+  :config
+  (add-hook 'clojure-mode-hook
+            (lambda ()
+              (add-hook 'before-save-hook #'eglot-format-buffer nil t))))
 
 (use-package cider
   :ensure t)
