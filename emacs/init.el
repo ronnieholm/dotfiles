@@ -29,11 +29,14 @@
       custom-file (locate-user-emacs-file "custom.el"))
 
 (defvar startup--file-name-handler-alist file-name-handler-alist)
+(setq file-name-handler-alist nil)
 
 (add-hook 'emacs-startup-hook
           (lambda ()
             (setq gc-cons-threshold (* 128 1024 1024)
-                  file-name-handler-alist startup--file-name-handler-alist)))
+                  file-name-handler-alist
+                  (delete-dups (append file-name-handler-alist
+                                       startup--file-name-handler-alist)))))
 
 (load custom-file 'noerror)
 
