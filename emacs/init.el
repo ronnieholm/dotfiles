@@ -409,6 +409,7 @@
   (global-git-gutter-mode 1))
 
 (use-package rainbow-delimiters
+  :ensure t
   :hook (prog-mode . rainbow-delimiters-mode))
 
 ;; Load the built-in Modus Vivendi Tinted theme cleanly without prompts
@@ -428,27 +429,35 @@
    (text-mode . flyspell-mode)
    (markdown-mode . flyspell-mode)))
 
-;(use-package flycheck
-;  :hook (after-init . global-flycheck-mode))
+;; (use-package flycheck
+;;   :ensure nil
+;;   :hook (after-init . global-flycheck-mode))
 
 (use-package erc
+  :ensure nil
   :custom
   (erc-track-exclude-types '("JOIN" "NICK" "PART" "QUIT" "MODE"
                              "324" "329" "332" "333" "353" "477"))
   (erc-hide-list '("JOIN" "NICK" "PART" "QUIT")))
 
 (use-package clojure-mode
+  :ensure t
   :hook
   ((clojure-mode . lsp)
    (clojurescript-mode . lsp)
    (clojurec-mode . lsp)))
 
-(use-package cider)
+(use-package cider
+  :ensure t)
 
-(use-package macrostep)
+(use-package macrostep
+  :ensure t)
 
 (use-package vterm
   :ensure t
   :custom
   (vterm-max-scrollback 10000)
   (vterm-kill-buffer-on-exit t))
+
+(use-package tmr
+  :ensure t)
