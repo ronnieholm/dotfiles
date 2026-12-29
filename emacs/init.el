@@ -446,3 +446,9 @@
 (use-package cider)
 
 (use-package macrostep)
+
+(use-package vterm
+  :ensure t
+  :custom
+  (vterm-max-scrollback 10000)
+  (vterm-kill-buffer-on-exit t))
