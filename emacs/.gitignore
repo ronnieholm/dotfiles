@@ -16,3 +16,13 @@ recentf
 session*
 transient
 bookmarks
+eln-cache
+games
+ielm-history.eld
+places.eld
+projects.eld
+custom.el
+history
+.mc-lists.el
+tramp
+tree-sitter

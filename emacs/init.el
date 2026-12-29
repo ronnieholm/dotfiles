@@ -180,10 +180,6 @@
   :custom (vertico-cycle t)
   :config (vertico-mode 1))
 
-(use-package savehist
-  :ensure nil
-  :init (savehist-mode 1))
-
 (use-package saveplace
   :ensure nil
   :init (save-place-mode 1))
